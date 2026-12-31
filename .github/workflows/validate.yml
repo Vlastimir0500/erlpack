@@ -1,0 +1,32 @@
+name: validate
+on: {push: {branches: ['validate/**']}}
+jobs:
+  gen:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.13'}
+      - run: pip install cython==3.0.11 setuptools six pytest
+      - run: |
+          cp py/erlpack/_unpacker.pyx /tmp/fixed.pyx
+          git fetch --depth=1 origin master && git checkout FETCH_HEAD -- py/erlpack
+          python setup.py build_ext --inplace --use-cython >/dev/null 2>&1
+          echo "RESULT regenerating unmodified source:"; git diff --stat FETCH_HEAD -- py/erlpack/_unpacker.cpp
+          cp /tmp/fixed.pyx py/erlpack/_unpacker.pyx; touch py/erlpack/_unpacker.pyx
+          python setup.py build_ext --inplace --use-cython >/dev/null 2>&1
+          echo "RESULT regenerating fixed source:"; git diff --stat FETCH_HEAD -- py/erlpack/_unpacker.cpp
+      - uses: actions/upload-artifact@v4
+        with: {name: cpp, path: py/erlpack/_unpacker.cpp}
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    strategy: {fail-fast: false, matrix: {src: [upstream, fixed], python: ['3.8', '3.13']}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '${{ matrix.python }}'}
+      - run: pip install cython==3.0.11 setuptools six pytest
+      - if: matrix.src == 'upstream'
+        run: git fetch --depth=1 origin master && git checkout FETCH_HEAD -- py/erlpack
+      - run: python setup.py build_ext --inplace --use-cython && PYTHONPATH=py python -m pytest py/tests -q --ignore=py/tests/integration
