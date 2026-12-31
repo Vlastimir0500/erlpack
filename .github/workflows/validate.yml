@@ -1,0 +1,15 @@
+name: validate
+on: {push: {branches: ['validate/**']}}
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    strategy: {fail-fast: false, matrix: {src: [upstream, fixed], python: ['3.8', '3.13']}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '${{ matrix.python }}'}
+      - run: pip install cython==3.0.11 setuptools six pytest
+      - if: matrix.src == 'upstream'
+        run: git fetch --depth=1 origin master && git checkout FETCH_HEAD -- py/erlpack
+      - run: python setup.py build_ext --inplace && PYTHONPATH=py python -m pytest py/tests -q --ignore=py/tests/integration
