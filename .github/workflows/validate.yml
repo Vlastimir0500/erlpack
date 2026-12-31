@@ -1,0 +1,15 @@
+name: validate
+on: {push: {branches: ['validate/**']}}
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    strategy: {fail-fast: false, matrix: {src: [upstream, fixed], node: [16, 20]}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with: {node-version: '${{ matrix.node }}'}
+      - if: matrix.src == 'upstream'
+        run: git fetch --depth=1 origin master && git checkout FETCH_HEAD -- js/encoder.h
+      - run: npm install
+      - run: npx jest js
